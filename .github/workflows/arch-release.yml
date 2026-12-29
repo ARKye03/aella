@@ -1,0 +1,83 @@
+name: arch-release
+
+# Builds the Arch package for a v* tag, attaches it to a GitHub release
+# and asks ARKye03/PKGBUILDS to add it to the [archxe] pacman repo.
+on:
+  push:
+    tags: ['v*']
+  # The tag push re-dispatches this workflow on the default branch: caches saved
+  # by tag-ref runs are scoped to that tag and never restored by the next one.
+  # Also lets you re-run a release by hand without moving the tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build and release
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  dispatch:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run arch-release.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}" -f tag="$GITHUB_REF_NAME"
+
+  package:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Prepare system
+        run: |
+          pacman -Syu --noconfirm git github-cli namcap
+          useradd -m builder
+          echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            /home/builder/.cargo/registry
+            /home/builder/.cargo/git
+            target
+          key: arch-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: arch-cargo-
+
+      - name: Build package
+        run: |
+          set -euo pipefail
+          cargo_ver=$(sed -n 's/^version = "\(.*\)"/\1/p' aella-desktop/Cargo.toml | head -1)
+          [ "${TAG#v}" = "$cargo_ver" ] || { echo "tag $TAG does not match aella-desktop/Cargo.toml version $cargo_ver"; exit 1; }
+          sed -i "s/^pkgver=.*/pkgver=${TAG#v}/" packaging/arch/PKGBUILD
+          chown -R builder: . /home/builder
+          cd packaging/arch
+          sudo -H -u builder makepkg -s --noconfirm
+
+      - name: Lint and smoke test
+        working-directory: packaging/arch
+        run: |
+          namcap ./*.pkg.tar.zst || true
+          pacman -U --noconfirm ./*.pkg.tar.zst
+          aella --help
+          # The GUI has no --help; check that every shared library resolves
+          if ldd /usr/bin/aella-desktop | grep 'not found'; then exit 1; fi
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes packaging/arch/*.pkg.tar.zst
+
+      - name: Add to pacman repo
+        env:
+          GH_TOKEN: ${{ secrets.PKGBUILDS_DISPATCH_TOKEN }}
+        run: gh api repos/ARKye03/PKGBUILDS/dispatches -f event_type=package-released -f "client_payload[repo]=$GITHUB_REPOSITORY" -f "client_payload[tag]=$TAG"

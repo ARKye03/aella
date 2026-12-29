@@ -128,6 +128,16 @@ aella history                   # Show recent runs
   --limit N                     # Number of runs to show
 ```
 
+### Arch Linux
+
+With the [`[archxe]` repo](https://packages.buildwitharkye.me) enabled:
+
+```sh
+sudo pacman -S aella
+```
+
+This installs the desktop app and the `aella` CLI.
+
 ### MacOS
 
 You can use cargo-bundle:

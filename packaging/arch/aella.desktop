@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Aella
+Comment=Check grammar offline
+Comment[es]=Corrige gramática en inglés sin conexión
+Exec=aella-desktop
+Icon=aella
+Categories=Office;TextTools;
+StartupWMClass=aella
+Terminal=false

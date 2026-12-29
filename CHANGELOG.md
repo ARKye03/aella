@@ -1,3 +1,15 @@
+## [0.2.0] - 2026-12-28
+
+### 🚀 Features
+
+- Add user interface preferences management with loading and saving functionality
+- Redesign the app icon
+- Add Arch Linux package, built and released on tag push
+
+### 🐛 Bug Fixes
+
+- Update aegis so it builds with clang 22 and newer
+
 ## [0.1.2] - 2026-02-16
 
 ### ⚙️ Miscellaneous Tasks
